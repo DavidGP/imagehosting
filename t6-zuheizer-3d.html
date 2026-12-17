@@ -197,7 +197,7 @@
             VW T6 Zuheizer absenken – Zugang zum W-Bus-Stecker (Pin 2)
           </h1>
           <p class="text-xs text-[var(--muted-foreground)]">
-            Warum der Zuheizer an der inneren Halteschraube abgeklappt wird, um das W-Bus-Kabel am 6-poligen Stecker einzupinnen
+            Warum der Zuheizer vorn abgeklappt wird, um an den 6-poligen Stecker vor der Tankwand zu kommen
           </p>
         </div>
         <div class="text-xs font-mono text-[var(--muted-foreground)]">
@@ -229,7 +229,7 @@
         <div class="lg:col-span-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs font-mono tabular-nums">
           <span id="boltStatus" class="text-[var(--foreground)]">Halteschraube: fest (20 Nm)</span>
           <span class="text-[var(--muted-foreground)]">|</span>
-          <span id="tiltReadout" class="text-[var(--foreground)]">0,0° · ΔZ(T6au): 0 mm</span>
+          <span id="tiltReadout" class="text-[var(--foreground)]">0,0° · Vorderkante: 0 mm</span>
         </div>
       </div>
 
@@ -339,7 +339,7 @@
         <div id="inspectBox" class="absolute right-2.5 bottom-2.5 max-w-sm bg-[var(--card)]/95 border border-[var(--border)] rounded-md p-2.5 text-xs space-y-1" style="z-index: 50;">
           <div id="inspectTitle" class="font-semibold text-[var(--foreground)]">Bauteil-Details (Auswahl per Klick auf Beschriftung)</div>
           <div id="inspectBody" class="text-[var(--muted-foreground)] leading-snug">
-            Die Fahrzeug-Anschlussstecker am hinteren Ende des Zuheizers zeigen quer nach innen (−Y zur Fahrzeugmitte) direkt gegen den vorderen Tankband-Stehbolzen. Beim Abkippen schwenkt T6au ~50 mm nach unten ins Freie.
+            Die Stecker sitzen hinten am Zuheizer, nur wenige Millimeter vor der vorderen Tankwand. Nach dem Lösen der vorderen Halteschraube klappt die Vorderseite um die beiden hinteren Gummilager nach unten. Dadurch wird der Bereich um die Stecker etwas zugänglicher.
           </div>
         </div>
       </div>
@@ -352,7 +352,7 @@
             6-poliger Stecker am Zuheizer (T6au)
           </div>
           <p class="text-xs text-[var(--muted-foreground)] leading-snug">
-            D-förmiges MQS-Gehäuse mit grüner Sekundärverriegelung an der hinteren Innenseite des Zuheizers (direkt unterhalb des 2-poligen Stromsteckers T2fu).
+            D-förmiges MQS-Gehäuse mit grüner Sekundärverriegelung an der Rückseite des Zuheizers, zur Tankwand hin (direkt unterhalb des 2-poligen Stromsteckers T2fu).
           </p>
           <svg viewBox="0 0 244 138" class="w-full h-auto">
             <path d="M 30 22 L 214 22 L 214 78 Q 214 114 176 114 L 68 114 Q 30 114 30 78 Z"
@@ -406,11 +406,12 @@
   //   +Y = Links / Außen (Fahrertür-Seite)     -Y = Rechts / Innen (Kardanwelle)
   //   +Z = Oben (Fahrersitzkiste)              -Z = Unten (Straße / Hebebühne)
   //   Z = 0 mm : Unterseite Bodenblech unter dem Fahrersitz
-  //   Hinge axis (Klappachse): X-parallel line at Y_HINGE = +215 mm, Z_HINGE = -34 mm
+  //   Hinge axis (Klappachse): TRANSVERSE (Y-parallel) line through the two rear rubber mounts
+  //   at the tank side: X_HINGE = -165 mm, Z_HINGE = -66 mm. Front edge drops after removing the front bolt.
   // ============================================================================
 
-  const Y_HINGE = 215.0;
-  const Z_HINGE = -34.0;
+  const X_HINGE = -165.0;
+  const Z_HINGE = -66.0;
 
   const canvas = document.getElementById('glCanvas');
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: false });
@@ -483,15 +484,16 @@
     return out;
   }
 
+  // Rotation about the transverse rear axis (parallel to Y); positive alpha lowers the front (+X) edge
   function mat4HingeRotation(alphaRad) {
     const c = Math.cos(alphaRad), s = Math.sin(alphaRad);
     const m = mat4Identity();
-    m[5]  = c;
-    m[6]  = s;
-    m[9]  = -s;
+    m[0]  = c;
+    m[2]  = -s;
+    m[8]  = s;
     m[10] = c;
-    m[13] = Y_HINGE - c * Y_HINGE + s * Z_HINGE;
-    m[14] = Z_HINGE - s * Y_HINGE - c * Z_HINGE;
+    m[12] = X_HINGE - c * X_HINGE - s * Z_HINGE;
+    m[14] = Z_HINGE + s * X_HINGE - c * Z_HINGE;
     return m;
   }
 
@@ -504,13 +506,13 @@
   }
 
   function transformPointHinge(pt, alphaRad) {
-    const dy = pt[1] - Y_HINGE;
+    const dx = pt[0] - X_HINGE;
     const dz = pt[2] - Z_HINGE;
     const c = Math.cos(alphaRad), s = Math.sin(alphaRad);
     return [
-      pt[0],
-      Y_HINGE + c * dy - s * dz,
-      Z_HINGE + s * dy + c * dz
+      X_HINGE + c * dx + s * dz,
+      pt[1],
+      Z_HINGE - s * dx + c * dz
     ];
   }
 
@@ -1005,18 +1007,17 @@
   // Outer longitudinal underbody frame rail (Karosserie-Längsträger außen, Y = +228..+278, Z = -48..0)
   mbUnderbody.addBox(-780, 310, 228, 278, -48, 0, C_BODY_GREY);
 
-  // 2 Fixed welded body pockets "Halter 3" on outer longitudinal rail (X = +82 and X = -95)
-  for (const xPocket of [82, -95]) {
-    mbUnderbody.addBox(xPocket - 26, xPocket + 26, 196, 232, -16, -10, C_ERWIN_GRN);
-    mbUnderbody.addBox(xPocket - 26, xPocket + 26, 196, 232, -56, -50, C_ERWIN_GRN);
-    mbUnderbody.addBox(xPocket - 26, xPocket - 20, 196, 232, -56, -10, C_ERWIN_GRN);
-    mbUnderbody.addBox(xPocket + 20, xPocket + 26, 196, 232, -56, -10, C_ERWIN_GRN);
-    mbUnderbody.addBox(xPocket - 26, xPocket + 26, 227, 233, -56, -10, C_ERWIN_GRN);
+  // 2 body brackets "Halter 3" (green) at the REAR (tank side), left and right, holding the two rubber mounts
+  for (const yPocket of [-28, 196]) {
+    mbUnderbody.addBox(-187, -143, yPocket - 26, yPocket + 26, -14, -8, C_ERWIN_GRN);
+    mbUnderbody.addBox(-187, -143, yPocket - 26, yPocket - 20, -80, -8, C_ERWIN_GRN);
+    mbUnderbody.addBox(-187, -143, yPocket + 20, yPocket + 26, -80, -8, C_ERWIN_GRN);
+    mbUnderbody.addBox(-189, -183, yPocket - 26, yPocket + 26, -80, -8, C_ERWIN_GRN);
   }
 
-  // Fixed inboard crossmember mounting boss for Schraube 13 (X = -102, Y = -112, Z = 0..-20)
-  mbUnderbody.addBox(-130, -74, -148, -92, -18, 0, C_BODY_GREY);
-  mbUnderbody.addCylinder([-102, -112, 0], [-102, -112, -20], 14, 14, 16, C_BODY_GREY);
+  // Body mounting boss for the single FRONT bolt (X = +74, Y = +152, Z = 0..-20)
+  mbUnderbody.addBox(46, 102, 124, 180, -18, 0, C_BODY_GREY);
+  mbUnderbody.addCylinder([74, 152, 0], [74, 152, -20], 14, 14, 16, C_BODY_GREY);
 
   // Transverse floor overlap seam (Karosserie-Quernaht at X = -150)
   mbUnderbody.addBox(-154, -146, -160, 228, -4, 1, [0.46, 0.49, 0.52, 1.0]);
@@ -1037,6 +1038,16 @@
   // Floor Pass-Through #3: Large VW conical funnel grommet 1H0 971 913 B (X = -255, Y = +35)
   mbUnderbody.addCylinder([-255, 35, 6], [-255, 35, -4], 27, 26, 20, C_DARK_RUB);
   mbUnderbody.addCylinder([-255, 35, -4], [-255, 35, -24], 25, 11, 20, C_DARK_RUB);
+
+
+
+  // Rear longitudinal tube of the front axle subframe (Vorderachstraeger), position estimated from the reference photo
+
+  mbUnderbody.addCylinder([157, 76, -226], [745, 272, -226], 38, 38, 20, [0.16, 0.17, 0.20, 1.0]);
+
+  mbUnderbody.addCylinder([151, 74, -226], [170, 81, -226], 44, 44, 20, [0.12, 0.13, 0.15, 1.0]);
+
+
 
   const gpuUnderbody = mbUnderbody.upload(false, true);
 
@@ -1191,18 +1202,20 @@
 
   mbTank.addBox(-780, -148, -145, 115, -232, -82, C_TANK, [0.30, 0.33, 0.38, 0.45]);
   mbTank.addBox(-420, -135, 115, 385, -205, -84, C_TANK, [0.30, 0.33, 0.38, 0.45]);
-  mbTank.addBox(-155, -143, -142, 385, -122, -112, [0.22, 0.24, 0.28, 1.0]);
+  mbTank.addBox(-152, -146, -142, 385, -122, -112, [0.22, 0.24, 0.28, 1.0]);
 
   // Inner front tank strap bracket + M8 bolt (visible in IMG_6247 / IMG_6259)
   mbTank.addBox(-180, -148, -152, -120, -96, -84, [0.18, 0.20, 0.24, 1.0]);
   mbTank.addCylinder([-165, -138, -96], [-165, -138, -84], 7.5, 7.5, 6, C_BOLT);
 
-  // Tank Front Mounting Strap Ear + Vertical Threaded Stud + Large Silver Washer + Nut
-  mbTank.addBox(-150, -114, -76, -30, -108, -92, [0.19, 0.21, 0.25, 1.0]);
-  mbTank.addCylinder([-126, -50, -92], [-126, -50, -108], 22, 22, 18, [0.19, 0.21, 0.25, 1.0]);
-  mbTank.addCylinder([-126, -50, -108], [-126, -50, -113], 17, 17, 18, C_ALU);
-  mbTank.addCylinder([-126, -50, -113], [-126, -50, -122], 8.2, 8.2, 6, C_BOLT);
-  mbTank.addCylinder([-126, -50, -122], [-126, -50, -135], 4.5, 2.2, 12, C_BOLT);
+  // Large bolt fixing the FRONT CORNER of the fuel tank to the floor (ear + stud + large washer + nut),
+  // directly beside the heater connectors (IMG_5957 / IMG_6273)
+  mbTank.addBox(-150, -112, -88, -44, -108, -92, [0.19, 0.21, 0.25, 1.0]);
+  mbTank.addCylinder([-130, -66, 0], [-130, -66, -92], 5.0, 5.0, 10, C_BOLT);
+  mbTank.addCylinder([-130, -66, -92], [-130, -66, -108], 22, 22, 18, [0.19, 0.21, 0.25, 1.0]);
+  mbTank.addCylinder([-130, -66, -108], [-130, -66, -113], 17, 17, 18, C_ALU);
+  mbTank.addCylinder([-130, -66, -113], [-130, -66, -122], 8.2, 8.2, 6, C_BOLT);
+  mbTank.addCylinder([-130, -66, -122], [-130, -66, -135], 4.5, 2.2, 12, C_BOLT);
 
   // Outboard tank mounting stud (visible at outboard lobe in IMG_6247)
   mbTank.addCylinder([-160, 350, -205], [-160, 350, -222], 3.5, 2.8, 10, C_BOLT);
@@ -1228,210 +1241,398 @@
   const gpuTank = mbTank.upload(false, true);
 
   // --------------------------------------------------------------------------
-  // 4. PIVOTING HEATER ASSEMBLY (Rotates around outer hinge Y = +215, Z = -34)
+
+  // 4. PIVOTING HEATER ASSEMBLY — whole unit lies TRANSVERSE, parallel to the rear hinge (tank side)
+
+  //    Rear hinge (tank side): two rubber mounts at Y = -28 / +196 (X_HINGE, Z_HINGE)
+
+  //    Front: single vertical bolt with round rubber mount at X = +74, Y = +152
+
+  //    Connectors T2fu / T6au on the REAR face, a few mm in front of the tank front wall
+
   // --------------------------------------------------------------------------
+
   const mbHeater = new MeshBuilder();
 
-  for (const xRub of [82, -95]) {
-    mbHeater.addBox(xRub - 19, xRub + 19, 199, 227, -48, -18, C_EPDM_YEL);
-    mbHeater.addBox(xRub - 14, xRub + 14, 182, 223, -37, -31, C_STEEL_BLK);
+
+
+  // Heater bracket (Halter) top plate sitting on the heater + 3 screws
+
+  mbHeater.addBox(-112, 96, -44, 182, -84, -79, C_STEEL_BLK);
+
+  for (const [bx, by] of [[-60, 10], [-40, 130], [40, 70]]) {
+
+    mbHeater.addCylinder([bx, by, -79], [bx, by, -73], 5.5, 5.5, 6, C_BOLT);
+
   }
 
-  mbHeater.addBox(-112, 102, 180, 198, -42, -32, C_STEEL_BLK);
-  mbHeater.addExtrudedStrip(
-    [[78, 186, -34], [78, 152, -68], [78, -10, -68]],
-    [16, 0, 0], [0, 0, -4.5], C_STEEL_BLK
-  );
-  mbHeater.addExtrudedStrip(
-    [[-82, 186, -34], [-82, 152, -68], [-82, -10, -68]],
-    [16, 0, 0], [0, 0, -4.5], C_STEEL_BLK
-  );
-  mbHeater.addBox(-106, 94, -12, 154, -74, -69, C_STEEL_BLK);
-  for (const [bx, by] of [[62, 32], [-25, 78], [-78, 18]]) {
-    mbHeater.addCylinder([bx, by, -69], [bx, by, -63], 5.5, 5.5, 6, C_BOLT);
+
+
+  // Two arched rear "spider arms" over the connectors into the rear rubber mounts (= hinge)
+
+  for (const yArm of [-28, 196]) {
+
+    mbHeater.addExtrudedStrip(
+
+      [[-100, yArm, -81], [-128, yArm, -77], [-150, yArm, -70], [-165, yArm, -66]],
+
+      [0, 13, 0], [0, 0, 4.5], C_STEEL_BLK
+
+    );
+
+    mbHeater.addBox(-172, -150, yArm - 10, yArm + 10, -69, -63, C_STEEL_BLK);
+
+    mbHeater.addBox(-177, -153, yArm - 18, yArm + 18, -80, -52, C_EPDM_YEL);
+
   }
 
+
+
+  // Front arm up to the single front bolt + round rubber mount
+
   mbHeater.addExtrudedStrip(
-    [
-      [-72, -10, -70],
-      [-82, -48, -52],
-      [-94, -82, -38],
-      [-102, -118, -36]
-    ],
-    [16, -6, 0], [0, 0, 4.5], C_STEEL_BLK
+
+    [[74, 118, -81], [74, 138, -66], [74, 152, -42]],
+
+    [14, 0, 0], [0, 0, 4.5], C_STEEL_BLK
+
   );
-  mbHeater.addCylinder([-102, -112, -38], [-102, -112, -20], 16, 16, 18, C_EPDM_YEL);
-  mbHeater.addCylinder([-102, -112, -39], [-102, -112, -19], 6.5, 6.5, 14, C_ALU);
 
-  // Webasto Thermo Top Evo (7E0 815 071 E) — Horizontal low-profile T6 installation (218 x 132 x 94 mm)
-  mbHeater.addBox(-112, -30, -12, 118, -176, -80, C_BLACK_PL);
-  mbHeater.addBox(-64, -31, -16, -12, -168, -94, [0.14, 0.15, 0.18, 1.0]);
+  mbHeater.addCylinder([74, 152, -40], [74, 152, -22], 16, 16, 18, C_EPDM_YEL);
 
-  mbHeater.addBox(-30, 56, -10, 116, -175, -81, C_ALU);
-  // Webasto CE underside rating label
-  mbHeater.addBox(-24, 42, -4, 58, -176.5, -175, [0.92, 0.93, 0.95, 1.0]);
+  mbHeater.addCylinder([74, 152, -41], [74, 152, -21], 6.5, 6.5, 14, C_ALU);
 
-  // Rounded front aluminum end & black coolant manifold cover + VW 7E0 815 071 E barcode label
-  mbHeater.addCylinder([54, 52, -128], [86, 52, -128], 46, 40, 18, C_ALU);
-  mbHeater.addBox(50, 96, 0, 108, -170, -84, C_BLACK_PL);
-  mbHeater.addBox(52, 92, -1, 46, -171.5, -110, [0.92, 0.93, 0.95, 1.0]);
 
-  // Exposed Vehicle-Harness Connectors on Inboard (-Y) Rear Face, pointing Inboard (-Y)
-  // Upper-Rear: T2fu (2-pin 12V main power Kl. 30/31)
-  mbHeater.addBox(-108, -86, -31, -12, -98, -76, [0.26, 0.29, 0.34, 1.0]);
 
-  // Separate mesh for Lower-Rear T6au (6-pin D-shaped control plug with Pin 2 = W-Bus) so it gently pulse-glows
+  // Webasto Thermo Top Evo (7E0 815 071 E) — long axis transverse (Y)
+
+  // Black blower / control unit at the inboard end, silver heat exchanger outboard
+
+  mbHeater.addBox(-108, 22, -40, 40, -176, -84, C_BLACK_PL);
+
+  mbHeater.addBox(-106, 20, 40, 150, -174, -86, C_ALU);
+
+  mbHeater.addCylinder([-43, 150, -130], [-43, 178, -130], 44, 38, 18, C_ALU);
+
+  // CE rating label on the underside + VW barcode label on the front face
+
+  mbHeater.addBox(-84, -4, 52, 136, -175.5, -174, [0.92, 0.93, 0.95, 1.0]);
+
+  mbHeater.addBox(22, 23.5, -30, 30, -160, -112, [0.92, 0.93, 0.95, 1.0]);
+
+
+
+  // Rear face connectors (pointing rearward to the tank wall)
+
+  // Upper: T2fu (2-pin supply Kl. 30/31)
+
+  mbHeater.addBox(-130, -108, -30, -8, -100, -84, [0.26, 0.29, 0.34, 1.0]);
+
+
+
+  // Separate mesh for lower T6au (6-pin, chamber 2 = W-Bus) so it can gently pulse-glow
+
   const mbT6au = new MeshBuilder();
-  mbT6au.addBox(-109, -81, -33, -12, -135, -102, C_CONN_T6AU, [0.98, 0.85, 0.32, 0.95]);
-  mbT6au.addBox(-108, -82, -33.5, -27, -107, -102.5, C_SEAL_GRN, null);
-  mbT6au.addCylinder([-95, -38, -111], [-95, -31, -111], 3.1, 3.1, 12, C_SEAL_GRN, true, null);
+
+  mbT6au.addBox(-136, -108, -36, -6, -138, -104, C_CONN_T6AU, [0.98, 0.85, 0.32, 0.95]);
+
+  mbT6au.addBox(-132, -112, -35, -7, -104, -102.5, C_SEAL_GRN, null);
+
+  mbT6au.addCylinder([-136, -21, -112], [-138, -21, -112], 3.1, 3.1, 12, C_SEAL_GRN, true, null);
+
   const gpuT6au = mbT6au.upload(false, true);
 
+
+
   // Soft outer glow halo shell around T6au (2.5 mm margin)
+
   const mbT6auHalo = new MeshBuilder();
-  mbT6auHalo.addBox(-111.5, -78.5, -35.5, -10.5, -137.5, -99.5, [1.0, 0.82, 0.18, 1.0], null);
+
+  mbT6auHalo.addBox(-138.5, -105.5, -38.5, -3.5, -140.5, -101.5, [1.0, 0.82, 0.18, 1.0], null);
+
   const gpuT6auHalo = mbT6auHalo.upload(false, false);
 
-  // Luftansauggeräuschdämpfer (Intake Air Silencer, Ø 50 x 112 mm above/outboard)
-  mbHeater.addCylinder([-62, 144, -44], [50, 144, -44], 24, 24, 18, C_BLACK_PL);
+
+
+  // Intake air silencer (transverse, parallel to the hinge) + hose to the blower inlet
+
+  mbHeater.addCylinder([40, -36, -50], [40, 76, -50], 24, 24, 18, C_BLACK_PL);
+
   mbHeater.addTube([
-    [-62, 144, -44],
-    [-94, 142, -52],
-    [-116, 122, -78],
-    [-114, 96, -106]
+
+    [40, -36, -50],
+
+    [30, -52, -62],
+
+    [22, -46, -96],
+
+    [22, -30, -120]
+
   ], 10.5, 12, C_DARK_RUB, 2);
 
-  // Sub-bracket + Transverse Stainless Abgasschalldämpfer (84 x 166 x 44 mm — long axis along Y)
-  mbHeater.addBox(-68, -22, 48, 174, -178, -172, C_STEEL_BLK);
+
+
+  // Sub-bracket + transverse stainless exhaust silencer below the heater
+
+  mbHeater.addBox(-68, -22, 48, 174, -178, -176, C_STEEL_BLK);
+
   mbHeater.addBox(-98, -14, 28, 194, -222, -178, C_STAINLESS);
-  // Stamped stiffening ribs running transversely along Y on muffler underside
+
   mbHeater.addBox(-78, -66, 36, 186, -224, -222, [0.66, 0.65, 0.61, 1.0]);
+
   mbHeater.addBox(-48, -36, 36, 186, -224, -222, [0.66, 0.65, 0.61, 1.0]);
-  // Stainless exhaust U-bend inlet pipe at outboard (+Y) end
+
+  // U-bend from the heater exhaust outlet (outboard end) into the silencer
+
   mbHeater.addTube([
-    [-28, 96, -174],
-    [-34, 172, -178],
-    [-46, 204, -192],
+
+    [-40, 165, -176],
+
+    [-34, 190, -182],
+
+    [-46, 206, -194],
+
     [-56, 194, -200]
-  ], 11, 12, C_STAINLESS);
-  // Bent stainless exhaust tailpipe exiting inboard (-Y) end of muffler toward -Y / -X
-  mbHeater.addTube([
-    [-58, 28, -200],
-    [-86, 6, -205],
-    [-108, -12, -212],
-    [-120, -22, -218]
+
   ], 11, 12, C_STAINLESS);
 
-  // Transverse Umwälzpumpe V55 (Ø 49 x 102 mm in front of muffler, outboard of Evo)
-  mbHeater.addCylinder([36, 82, -178], [36, 184, -178], 24.5, 24.5, 18, C_BLACK_PL);
-  mbHeater.addCylinder([36, 118, -178], [36, 146, -178], 27.5, 27.5, 18, C_EPDM_YEL);
+  // Bent tailpipe exiting the inboard end of the silencer
+
   mbHeater.addTube([
-    [76, 64, -142],
-    [68, 76, -162],
-    [48, 84, -174]
-  ], 10.5, 10, C_DARK_RUB);
+
+    [-58, 28, -200],
+
+    [-86, 6, -205],
+
+    [-108, -12, -212],
+
+    [-120, -22, -218]
+
+  ], 11, 12, C_STAINLESS);
+
+
+
+  // Transverse circulation pump V55 in front of the silencer
+
+  mbHeater.addCylinder([46, 82, -182], [46, 184, -182], 24.5, 24.5, 18, C_BLACK_PL);
+
+  mbHeater.addCylinder([46, 118, -182], [46, 146, -182], 27.5, 27.5, 18, C_EPDM_YEL);
+
   mbHeater.addTube([
-    [36, 184, -178],
-    [115, 165, -162],
-    [220, 120, -135],
-    [305, 86, -118]
+
+    [22, 60, -140],
+
+    [36, 70, -160],
+
+    [46, 84, -174]
+
   ], 10.5, 10, C_DARK_RUB);
+
   mbHeater.addTube([
-    [92, 44, -112],
-    [170, 48, -96],
-    [305, 42, -82]
+
+    [46, 184, -182],
+
+    [120, 170, -165],
+
+    [220, 130, -138],
+
+    [305, 96, -120]
+
   ], 10.5, 10, C_DARK_RUB);
+
+  mbHeater.addTube([
+
+    [22, 110, -110],
+
+    [120, 104, -96],
+
+    [305, 92, -82]
+
+  ], 10.5, 10, C_DARK_RUB);
+
+
 
   const gpuHeater = mbHeater.upload(false, true);
 
+
+
   // --------------------------------------------------------------------------
-  // 5. VERTICAL BOLT POS. 13 (M8 SW 13, 20 Nm — Unscrews downward first)
+
+  // 5. SINGLE FRONT BOLT (M8, SW 13, 20 Nm — unscrews downward first)
+
   // --------------------------------------------------------------------------
+
   const mbBolt13 = new MeshBuilder();
-  mbBolt13.addCylinder([-102, -112, -44], [-102, -112, -14], 4.0, 4.0, 12, C_BOLT);
-  mbBolt13.addCylinder([-102, -112, -47], [-102, -112, -44], 11.5, 11.5, 16, C_BOLT);
-  mbBolt13.addCylinder([-102, -112, -55], [-102, -112, -47], 7.6, 7.6, 6, C_BOLT, true, [0.1, 0.12, 0.15, 0.7]);
+
+  mbBolt13.addCylinder([74, 152, -44], [74, 152, -14], 4.0, 4.0, 12, C_BOLT);
+
+  mbBolt13.addCylinder([74, 152, -47], [74, 152, -44], 11.5, 11.5, 16, C_BOLT);
+
+  mbBolt13.addCylinder([74, 152, -55], [74, 152, -47], 7.6, 7.6, 6, C_BOLT, true, [0.1, 0.12, 0.15, 0.7]);
+
   const gpuBolt13 = mbBolt13.upload(false, true);
 
+
+
   // --------------------------------------------------------------------------
-  // 6. HINGE AXIS INDICATOR LINE
+
+  // 6. HINGE AXIS INDICATOR LINE (transverse, through both rear rubber mounts)
+
   // --------------------------------------------------------------------------
+
   const mbHingeLine = new MeshBuilder();
-  for (let x = -180; x < 190; x += 22) {
-    mbHingeLine.addCylinder([x, Y_HINGE, Z_HINGE], [x + 13, Y_HINGE, Z_HINGE], 2.3, 2.3, 8, [0.96, 0.52, 0.12, 1.0], true, null);
+
+  for (let y = -80; y < 250; y += 22) {
+
+    mbHingeLine.addCylinder([X_HINGE, y, Z_HINGE], [X_HINGE, y + 13, Z_HINGE], 2.3, 2.3, 8, [0.96, 0.52, 0.12, 1.0], true, null);
+
   }
+
   const gpuHingeLine = mbHingeLine.upload(false, false);
 
+
+
   // --------------------------------------------------------------------------
+
   // 7. DYNAMIC FLEXIBLE CABLES & DIESEL METERING LINE
+
   // --------------------------------------------------------------------------
+
   let gpuFlexCables = null;
+
   let currentFuelMidPt = [-124, -68, -178];
 
+
+
   function rebuildFlexCables(alphaRad) {
+
     const mb = new MeshBuilder();
 
-    const pPin2    = transformPointHinge([-95, -37, -111], alphaRad);
-    const pPin2Out = transformPointHinge([-95, -58, -109], alphaRad);
-    const pT2fu    = transformPointHinge([-97, -31, -86], alphaRad);
-    const pT2fuOut = transformPointHinge([-106, -54, -84], alphaRad);
-    const pPin6    = transformPointHinge([-86, -34, -125], alphaRad);
-    const pFuelIn  = transformPointHinge([-85, -10, -172], alphaRad);
+
+
+    const pPin2    = transformPointHinge([-136, -21, -112], alphaRad);
+
+    const pPin2Out = transformPointHinge([-142, -24, -100], alphaRad);
+
+    const pT2fu    = transformPointHinge([-130, -19, -92], alphaRad);
+
+    const pT2fuOut = transformPointHinge([-140, -19, -84], alphaRad);
+
+    const pPin6    = transformPointHinge([-136, -12, -128], alphaRad);
+
+    const pFuelIn  = transformPointHinge([-104, -30, -170], alphaRad);
+
+
 
     // 3x heat-shrink solder splice exiting grey PVC floor sleeve (-110, -45, -28..-46)
+
     mb.addCylinder([-110, -45, -26], [-110, -45, -45], 4.8, 4.2, 10, [0.12, 0.13, 0.15, 1.0], true, null);
 
-    // Prepared yellow 0.50 mm² FLRY W-Bus wire dropping into T6au Pin 2
+
+
+    // Prepared yellow W-Bus wire from the floor pass-through down behind the heater into T6au chamber 2
+
     const wbusPts = sampleBezier(
+
       [-110, -45, -45],
-      [-108, -50, -76],
-      [pPin2Out[0] - 4, pPin2Out[1] - 4, pPin2Out[2] + 8],
+
+      [-118, -48, -90],
+
+      pPin2Out,
+
       pPin2,
+
       18
+
     );
+
     mb.addTube(wbusPts, 2.5, 10, C_YELLOW_W);
 
-    // Factory black corrugated Wellrohr from 1H0 971 913 B (-255, +35, -24) over tank top shelf to T2fu / T6au
+
+
+    // Factory black corrugated loom from grommet 1H0 971 913 B (-255, +35, -24) over the tank top to the rear connectors
+
     const loomTop = [
+
       [-255, 35, -24],
+
       [-246, 30, -56],
-      [-222, 20, -70],
-      [-180, -4, -72],
-      [-146, -28, -73]
+
+      [-222, 22, -72],
+
+      [-185, 12, -76],
+
+      [-150, 6, -77]
+
     ];
+
     const loomDrop = sampleBezier(
-      [-146, -28, -73],
-      [-126, -46, -75],
-      [pT2fuOut[0] - 6, pT2fuOut[1] - 4, pT2fuOut[2] + 6],
+
+      [-150, 6, -77],
+
+      [-142, 0, -80],
+
+      pT2fuOut,
+
       pT2fu,
+
       14
+
     );
+
     mb.addTube(loomTop.concat(loomDrop.slice(1)), 7.0, 10, [0.18, 0.20, 0.23, 1.0], 2);
 
-    mb.addTube(sampleBezier([-118, -48, -77], [-112, -52, -100], [pPin6[0], pPin6[1] - 14, pPin6[2]], pPin6, 10), 1.9, 8, [0.22, 0.62, 0.96, 1.0]);
-    mb.addTube(sampleBezier([-116, -46, -76], [-110, -48, -80], [pT2fu[0], pT2fu[1] - 10, pT2fu[2] - 3], pT2fu, 8), 2.3, 8, [0.88, 0.24, 0.16, 1.0]);
 
-    // Polyamide diesel metering line from Dosing Pump V54 (-154, -104, -168) diagonally to heater fuel spigot
+
+    mb.addTube(sampleBezier([-150, 4, -78], [-146, -4, -100], [pPin6[0] - 6, pPin6[1], pPin6[2] + 6], pPin6, 10), 1.9, 8, [0.22, 0.62, 0.96, 1.0]);
+
+    mb.addTube(sampleBezier([-150, 2, -78], [-146, -8, -82], [pT2fu[0] - 8, pT2fu[1], pT2fu[2] + 2], pT2fu, 8), 2.3, 8, [0.88, 0.24, 0.16, 1.0]);
+
+
+
+    // Diesel metering line from dosing pump V54 (-154, -104, -168) to the heater fuel spigot
+
     const fuelPts = sampleBezier(
+
       [-154, -104, -168],
-      [-128, -78, -176],
-      [-104, -40, -184],
+
+      [-140, -80, -176],
+
+      [-122, -45, -178],
+
       pFuelIn,
+
       14
+
     );
+
     currentFuelMidPt = fuelPts[6];
+
     mb.addTube(fuelPts, 2.8, 8, [0.24, 0.26, 0.30, 1.0]);
 
+
+
     if (gpuFlexCables) {
+
       gl.deleteBuffer(gpuFlexCables.bPos);
+
       gl.deleteBuffer(gpuFlexCables.bNorm);
+
       gl.deleteBuffer(gpuFlexCables.bCol);
+
       gl.deleteBuffer(gpuFlexCables.bIdx);
+
       if (gpuFlexCables.bEdgePos) gl.deleteBuffer(gpuFlexCables.bEdgePos);
+
       if (gpuFlexCables.bEdgeCol) gl.deleteBuffer(gpuFlexCables.bEdgeCol);
+
     }
+
     gpuFlexCables = mb.upload(true, true);
+
   }
+
+
 
   // --------------------------------------------------------------------------
   // 8. TRANSPARENT FLOOR PAN (Z = 0..+5 mm, true cutout around W-Bus hole)
@@ -1456,12 +1657,12 @@
   // CAMERA & PHOTO OVERLAY STATE (15-point PnP calibrated to IMG_6247.webp)
   // ============================================================================
   const CAM_PRESETS = {
-    photo6247:{ target: [-74.21, 136.14, -242.89], azimuth: -0.573721, elevation: -0.444076, distance: 680.0, roll: -0.062813, fov: 53.0 },
+    photo6247:{ target: [-78.3, 135.52, -240.78], azimuth: -0.578746, elevation: -0.443912, distance: 680.0, roll: -0.069148, fov: 53.0 },
     overview: { target: [-150, 45, -15],  azimuth: -0.94, elevation: -0.34, distance: 1920, roll: 0, fov: 38.0 },
-    pit:      { target: [-45, 45, -135],  azimuth: 0.42,  elevation: -1.24, distance: 1020, roll: 0, fov: 38.0 },
-    gap:      { target: [-102, -38, -114], azimuth: -1.08, elevation: -0.66, distance: 440, roll: 0, fov: 38.0 },
-    inboard:  { target: [-55, 25, -112],  azimuth: -1.26, elevation: -0.60, distance: 740,  roll: 0, fov: 38.0 },
-    hinge:    { target: [-20, 60, -105],  azimuth: 0.16,  elevation: -0.26, distance: 1020, roll: 0, fov: 38.0 },
+    pit:      { target: [-40, 60, -130],  azimuth: 0.42,  elevation: -1.24, distance: 1020, roll: 0, fov: 38.0 },
+    gap:      { target: [-128, -20, -112], azimuth: -1.50, elevation: -0.32, distance: 460, roll: 0, fov: 38.0 },
+    inboard:  { target: [-110, 20, -110], azimuth: -1.30, elevation: -0.45, distance: 760,  roll: 0, fov: 38.0 },
+    hinge:    { target: [-45, 80, -95],   azimuth: 1.45,  elevation: -0.28, distance: 1050, roll: 0, fov: 38.0 },
     seatbox:  { target: [-145, 10, 40],   azimuth: -1.15, elevation: 1.12,  distance: 840,  roll: 0, fov: 38.0 }
   };
 
@@ -1486,7 +1687,7 @@
     const boltFrac = Math.min(1, val / 25);
     const tiltFrac = Math.max(0, (val - 25) / 75);
     const boltDropMm = boltFrac * 28.0;
-    const alphaDeg = tiltFrac * 14.0;
+    const alphaDeg = tiltFrac * 10.0;
     const alphaRad = (alphaDeg * Math.PI) / 180.0;
     return { boltDropMm, alphaDeg, alphaRad };
   }
@@ -1502,10 +1703,10 @@
       short: 'Stecker T6au (Kammer 2 = W-Bus)',
       color: '#eab308',
       hinged: true,
-      pos: [-95, -35, -114],
+      pos: [-122, -21, -138.5],
       selfRadius: 15,
-      title: '6-poliger D-Stecker T6au (erWin A82-10232 Pos. 1)',
-      desc: 'Sitzt hinten-unten an der Innenseite des Zuheizers und zeigt quer nach innen (−Y) gegen den Tankband-Stehbolzen. Kammern oben 1–2–3, unten 4–5–6 + grüne Sekundärverriegelung. Die vorbereitete gelbe W-Bus-Ader gehört in Kammer 2 (Mitte oben).'
+      title: '6-poliger Stecker T6au an der Rückseite des Zuheizers',
+      desc: 'Sitzt unten an der Rückseite des Zuheizers und zeigt nach hinten, nur wenige Millimeter vor der vorderen Tankwand. Darüber sitzt der 2-polige Stromstecker T2fu. Kammern oben 1–2–3, unten 4–5–6 + grüne Sekundärverriegelung. Die vorbereitete W-Bus-Ader gehört in Kammer 2 (Mitte oben).'
     },
     {
       id: 'wbusHole',
@@ -1515,7 +1716,7 @@
       pos: [-110, -45, 4],
       selfRadius: 46,
       title: 'Genutzter Werks-Bodendurchbruch vor dem Batteriefach',
-      desc: 'Werkseitig gestanzter 20-mm-Durchbruch ~40 mm vor der Boden-Quernaht (X = −110, Y = −45). Hier tritt die vorbereitete W-Bus-Leitung in grauer Schutzumhüllung nahezu lotrecht (~9 cm höher) über der Lücke zwischen Tankband-Stehbolzen und Stecker T6au aus.'
+      desc: 'Werkseitig gestanzter 20-mm-Durchbruch im Boden vor dem Batteriefach. Hier tritt die vorbereitete W-Bus-Leitung nach unten aus, direkt über dem engen Spalt zwischen Zuheizer-Rückseite und Tankwand.'
     },
     {
       id: 'wbusSeat',
@@ -1530,35 +1731,35 @@
     },
     {
       id: 'bolt13',
-      short: 'Halteschraube (SW 13, 20 Nm)',
+      short: 'Halteschraube vorn (SW 13, 20 Nm)',
       color: '#38bdf8',
       hinged: false,
       boltFollow: true,
-      pos: [-102, -112, -55],
+      pos: [74, 152, -55],
       selfRadius: 14,
-      title: 'Innere Halteschraube des Zuheizer-Trägers (SW 13)',
-      desc: 'Senkrechte M8-Sechskantschraube (SW 13, 20 Nm) mit rundem Gummilager am inneren Tragarm neben dem Kardan-Wärmeschutzblech. Nach dem Herausdrehen kippt die Innenseite des Zuheizers nach unten.'
+      title: 'Einzelne vordere Halteschraube des Zuheizer-Halters (SW 13, 20 Nm)',
+      desc: 'Senkrechte M8-Schraube mit rundem Gummilager am vorderen Arm des Zuheizer-Halters. Auf dem Referenzfoto vom Längsrohr des Vorderachsträgers verdeckt. Nach dem Herausdrehen klappt die vordere Seite des Zuheizers um die hinteren Gummilager nach unten.'
     },
     {
       id: 'hinge',
-      short: 'Klappachse (2× Gummilager außen)',
+      short: 'Klappachse hinten (2× Gummilager)',
       color: '#f97316',
       hinged: false,
-      pos: [-5, 215, -34],
+      pos: [-140, 196, -73],
       selfRadius: 16,
-      title: 'Äußere Klappachse in zwei Gummilagern',
-      desc: 'Zwei rechteckige Gummiblöcke (vorne & hinten) stecken schraubenlos horizontal in zwei festen Taschen am Längsträger. Um diese äußere Achse schwenkt der Zuheizer beim Lösen der inneren Schraube nach unten.'
+      title: 'Hintere Klappachse an der Tankseite (2 Gummilager)',
+      desc: 'Die beiden bogenförmigen hinteren Arme des Zuheizer-Halters stecken links und rechts horizontal in je einem Gummilager in den grünen Haltern am Boden. Diese Querachse liegt an der Tankseite. Um sie klappt der Zuheizer nach dem Lösen der vorderen Schraube mit der Vorderseite nach unten.'
     },
     {
       id: 'tankstud',
-      short: 'Tankband-Stehbolzen (~35 mm vor T6au)',
+      short: 'Tankbolzen vorn (Tank am Boden)',
       color: '#a3e635',
       hinged: false,
       tankOnly: true,
-      pos: [-126, -50, -125],
+      pos: [-130, -66, -122],
       selfRadius: 18,
-      title: 'Dieseltank-Vorderwand mit Halteband-Stehbolzen',
-      desc: 'Ragt unmittelbar schräg innen-hinter T6au auf gleicher Höhe nach vorne und blockiert in Einbaulage das Abziehen von T6au nach innen. Beim Abkippen taucht T6au ~55 mm darunter weg.'
+      title: 'Großer Bolzen an der vorderen Tankecke',
+      desc: 'Befestigt die vordere Ecke des Dieseltanks am Fahrzeugboden (große Scheibe + Mutter). Sitzt direkt neben den Steckern an der Rückseite des Zuheizers.'
     },
     {
       id: 'fuelLine',
@@ -1580,7 +1781,7 @@
       pos: [165, 278, -44],
       selfRadius: 18,
       title: 'Unterboden-Längsträger (Fahrerseite)',
-      desc: 'Kastenförmiger Unterboden-Längsträger. An diesem Träger sitzen die beiden grünen Aufnahmetaschen, in denen die äußeren Gummilager des Zuheizer-Trägers schwenkbar eingesteckt sind.'
+      desc: 'Kastenförmiger Unterboden-Längsträger auf der Fahrerseite, außen neben dem Zuheizer.'
     },
     {
       id: 'propshaft',
@@ -1630,10 +1831,30 @@
       short: 'Umwälzpumpe V55 & Auspuff',
       color: '#cbd5e1',
       hinged: true,
-      pos: [36, 155, -200],
+      pos: [46, 150, -206.5],
       selfRadius: 24,
       title: 'Quer verbaute Umwälzpumpe V55 & Edelstahl-Abgasschalldämpfer',
-      desc: 'Beide Bauteile hängen quer zur Fahrtrichtung unten am Zuheizer-Träger und schwenken beim Absenken komplett mit. Alle Kühlmittelschläuche bleiben angeschlossen.'
+      desc: 'Beide Bauteile hängen quer zur Fahrtrichtung, parallel zur Klappachse, unten am Zuheizer und schwenken beim Absenken mit. Alle Kühlmittelschläuche bleiben angeschlossen.'
+    },
+
+    {
+
+      id: 'subframe',
+
+      short: 'Vorderachsträger (Längsrohr)',
+
+      color: '#a8a29e',
+
+      hinged: false,
+
+      pos: [347, 139, -264],
+
+      selfRadius: 40,
+
+      title: 'Hinteres Längsrohr des Vorderachsträgers',
+
+      desc: 'Massives Rohr des Vorderachsträgers vor dem Zuheizer. Auf dem Referenzfoto verdeckt es die vordere Halteschraube.'
+
     }
   ];
 
@@ -1833,10 +2054,10 @@
     } else {
       boltEl.textContent = 'Halteschraube: raus (−28 mm)';
     }
-    const pRest = [-95, -35, -114];
+    const pRest = [96, 70, -84];
     const pNow = transformPointHinge(pRest, kin.alphaRad);
     const dz = Math.round(pNow[2] - pRest[2]);
-    tiltEl.textContent = `${kin.alphaDeg.toFixed(1).replace('.', ',')}° · ΔZ(T6au): ${dz} mm`;
+    tiltEl.textContent = `${kin.alphaDeg.toFixed(1).replace('.', ',')}° · Vorderkante: ${dz} mm`;
   }
 
   function render() {
@@ -1960,7 +2181,9 @@
       sill:       [ 78, -26],
       grommet1h0: [-74, -26],
       agm:        [ 56, -24],
-      v55:        [ 76,  34]
+      v55:        [ 76,  34],
+
+      subframe:   [ 86, -30]
     };
 
     const visibleItems = [];
@@ -2201,6 +2424,9 @@
     }
     if (key === 'pit' || key === 'gap' || key === 'inboard') {
       document.getElementById('chkCover').checked = false;
+    }
+    if (key === 'hinge') {
+      document.getElementById('chkSill').checked = false;
     }
     if (key === 'seatbox') {
       document.getElementById('chkSeat').checked = true;
